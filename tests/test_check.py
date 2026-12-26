@@ -218,6 +218,27 @@ class CheckTest(unittest.TestCase):
             data["_src"] = (work / "compiled.src").read_text(encoding="utf-8")
             return data
 
+    def test_source_open_failure_skips_compiler(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lake = Path(tmp) / "lake"
+            called = Path(tmp) / "called"
+            lake.write_text('#!/bin/sh\n[ "$1" = build ] && exit 0\ntouch "$CALLED"\nexit 1\n')
+            lake.chmod(0o755)
+            env = dict(os.environ, OMA_FC=str(self.fc), CALLED=str(called), PATH=tmp + os.pathsep + os.environ["PATH"])
+            # exec preserves the PID used by check.sh to name the generated source.
+            script = 'mkdir "$OMA_FC/OMASubmission_$$.lean" && exec bash tools/check.sh "$1"'
+            for submission in (self.statement, self.proof):
+                with self.subTest(submission=submission):
+                    result = subprocess.run(
+                        ["bash", "-c", script, "bash", submission], cwd=self.root, env=env,
+                        capture_output=True, text=True, timeout=20,
+                    )
+                    data = json.loads(result.stdout)
+                    self.assertEqual(data["verdict"], "fault")
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("OMASubmission_", data["log"])
+                    self.assertFalse(called.exists())
+
     def test_lint_failure_skips_batch_project_setup(self):
         with tempfile.TemporaryDirectory() as tmp:
             scratch = Path(tmp)
@@ -236,6 +257,31 @@ class CheckTest(unittest.TestCase):
             self.assertEqual(data["verdict"], "rejected")
             self.assertTrue(data["reason"].startswith("lint:"), data)
             self.assertFalse((scratch / "private").exists())
+
+    def test_large_lint_rejection(self):
+        # A submission below the size cap can produce more than 1 MiB of diagnostics.
+        submission = self.root / self.proof
+        original = submission.read_text(encoding="utf-8")
+        self.addCleanup(submission.write_text, original, encoding="utf-8")
+        count = 22000
+        source = original.replace("\n", "\n" + "import Bad\n" * count, 1)
+        submission.write_text(source, encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "verdict.json"
+            result = subprocess.run(
+                ["bash", "tools/check.sh", self.proof, str(output), "--batch-lint-only"],
+                cwd=self.root, capture_output=True, text=True, timeout=20,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            report = output.read_text(encoding="utf-8")
+            self.assertTrue(report, result.stderr)
+            data = json.loads(report)
+        self.assertIs(data["ok"], False)
+        self.assertEqual(data["file"], self.proof)
+        self.assertEqual(data["verdict"], "rejected")
+        self.assertEqual(data["errors"].count("only Mathlib imports may follow the first import: 'import Bad'"), count)
+        self.assertEqual(data["reason"], "lint: " + "; ".join(data["errors"]))
+        self.assertEqual(data["log"], "")
 
     def test_batch_project_copies_trusted_build_and_writes_privately(self):
         for shared in (False, True) if sys.platform == "linux" else (False,):

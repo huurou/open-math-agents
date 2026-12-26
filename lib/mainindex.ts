@@ -130,8 +130,12 @@ export type MainSyncRequest = {
  *             the facts on a chunk of their own when the last chunk has no room for them, so no call nears the site's
  *             QUEUE_BODY_MAX (review r7 P2: 5,000 ids of 128 characters were 655 KB on the last chunk)
  */
-export type MainFacts = { landStop: boolean | null; rules: string | null; flagged: string[] | null };
+export type MainFacts = { landStop: boolean | null; rules: string | null; flagged: string[] | null; catalogue?: string | null };
 export const MAIN_RULE_FILES = ["tools/lint.py", "tools/large_proofs.txt"] as const;
+/** catalogue: the tree ids of the lint's extra problems' folders (tools/lint.py: an accepted proposal, a physics problem
+ * with the Lean contract), as "<dir>=<tree or ->;..." in this order: a contract changed or removed between a file's
+ * check and the index commit changes it (lib/acceptadmit.ts catalogue_changed) */
+export const MAIN_CATALOGUE_DIRS = ["content/proposals", "content/physics/problems"] as const;
 export const MAIN_FLAGGED_MAX = 5000;
 export const MAIN_FLAGGED_MAX_BYTES = 200_000;
 const FLAG_ID_RE = /^[A-Za-z0-9_.'-]{1,128}$/;
@@ -152,7 +156,13 @@ export function parseMainFacts(v: unknown): MainFacts | null {
     // (the byte budget, on the compact JSON of the sorted ids, as tools/main_sync.py measures it: past it, unknown)
     if (JSON.stringify(flagged).length > MAIN_FLAGGED_MAX_BYTES) flagged = null;
   }
-  return landStop === null && rules === null && flagged === null ? null : { landStop, rules, flagged };
+  let catalogue: string | null = null;
+  if (o.catalogue && typeof o.catalogue === "object" && !Array.isArray(o.catalogue)) {
+    const c = o.catalogue as Record<string, unknown>;
+    const ok = Object.keys(c).length === MAIN_CATALOGUE_DIRS.length && MAIN_CATALOGUE_DIRS.every((p) => c[p] === null || (typeof c[p] === "string" && SHA1_RE.test(c[p] as string)));
+    if (ok) catalogue = MAIN_CATALOGUE_DIRS.map((p) => `${p}=${(c[p] as string | null) ?? "-"}`).join(";");
+  }
+  return landStop === null && rules === null && flagged === null && catalogue === null ? null : { landStop, rules, flagged, ...(catalogue === null ? {} : { catalogue }) };
 }
 export type MainSyncResult = "ok" | "base_mismatch";
 /** POST /api/queue main_invalidate (parseMainInvalidate): the generation read (commit, gen) and main as then observed. */
@@ -173,14 +183,16 @@ export interface MainIndexStore extends MainIndexReader {
    * another job's newer one (main rolled back to an ancestor and that published), and two fetches of different commits
    * in the same second never replace each other. The first chunk of such a sync records its observation (so its next
    * chunks pass, and a takeover of it must be newer). A chunk already applied (same syncId and seq) is "ok" again,
-   * writing nothing (never applied twice: no second gen bump). "base_mismatch": nothing written.
+   * writing nothing (never applied twice: no second gen bump). "base_mismatch": nothing written. A full load's first
+   * chunk also makes the PR ledger unknown (seeded 0, epoch + 1) in its own transaction (review P1-2).
    */
   mainSync(r: MainSyncRequest, now: Date): Promise<MainSyncResult>;
   /**
    * The recorded generation (commit, gen, no sync in progress) made unusable: main observed at `main` (another commit:
    * an ancestor of it, main rolled back) strictly after the record's newest observation. The index is then none
    * (commit '', gen + 1) until a full load publishes one; the observation is recorded, so only a newer one, or this
-   * one's own full load of `main`, may load. "ok" when done (or already done by this observation: a retry);
+   * one's own full load of `main`, may load. The PR ledger is made unknown (seeded 0, epoch + 1) in the same
+   * transaction (review P1-2). "ok" when done (or already done by this observation: a retry);
    * "base_mismatch" otherwise, nothing written.
    */
   mainInvalidate?(r: MainInvalidateRequest, now: Date): Promise<MainSyncResult>;

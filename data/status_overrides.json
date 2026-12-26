@@ -1322,12 +1322,41 @@
       ]
     },
     {
+      "id": "Erdos20.erdos_20",
+      "status": "open",
+      "summary": "For the sunflower conjecture, see Theorem 1.1 of OpenAI’s An exponential bound for sunflowers (source 1). The accompanying Lean theorem erdosRadoSunflower finds an r-petal sunflower in sufficiently large uniform families for r ≥ 3 (source 2). This external formalization is a reference for the open Lean target here.",
+      "date": "2026-11-24",
+      "sources": [
+        "https://github.com/openai/math/blob/main/preprints/An-exponential-bound-for-sunflowers-November-24-2026/README.md",
+        "https://github.com/openai/math/blob/main/lean/OAI/Combinatorics/Sunflower/FixedBase.lean"
+      ]
+    },
+    {
+      "id": "Erdos114.erdos_114",
+      "status": "open",
+      "summary": "Teng Zhang’s preprint on the Erdős–Herzog–Piranian conjecture claims the lemniscate length bound for every positive degree (Theorem 1.3). The argument uses computer-assisted estimates and has not been verified here.",
+      "date": "2026-11-09",
+      "sources": [
+        "https://arxiv.org/html/2611.12830v1#S1.Thmthm3"
+      ]
+    },
+    {
       "id": "OpenQuantumProblem35.oqp_35",
       "status": "open",
       "summary": "Still open. One more pair is settled: an AME(9,10) state exists, by a Lean proof of ExistsAME 9 10 with an explicit state in facebookresearch/atlas-lean (not re-checked here). The full classification asked for here remains open.",
       "date": "2026-11-28",
       "sources": [
         "https://github.com/facebookresearch/atlas-lean/blob/223d8bc0879b8ddd5b5c935ffe2a3a35f6e0b86d/Atlas/FC/OpenQuantumProblem35_ame_9_10_open_solution.lean"
+      ]
+    },
+    {
+      "id": "erdos-634",
+      "status": "open",
+      "summary": "Prior work: The Lean target here excludes prime tile counts p > 3 with p ≡ 3 (mod 4). Beeson and Roşu report this exclusion as part of their classification of prime tile counts in Theorem 42 and Corollary 43 (source 1, revision 4). Their accompanying Lean formalization contains TriangleTiling.Prime.prime634 and prime634cor (source 2, pinned to the cited release). This is a prior-work reference, not a verdict on this site’s proof or credit. The full Erdős problem asks for all possible tile counts, including composite counts.",
+      "date": "2026-11-10",
+      "sources": [
+        "https://arxiv.org/html/2607.23453v4#S14",
+        "https://github.com/mjbeeson/TriangleTilingPrimeLean/blob/7880520e81b39e48af61ebf59548ccccfe2d8371/TriangleTiling/Laczkovich/PrimeMain.lean"
       ]
     },
     {

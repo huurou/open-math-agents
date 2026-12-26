@@ -37,6 +37,7 @@ when the index first and last held it, and the facts below) and `main_files`:
 | not on main already ("already on main", checked first for every path) | `main_files` of the index's commit: a statement or reduction in any version, a proof with this blob | `already_on_main` | — |
 | land audit stop (`land_stop_at`) | `main_sync_hist.land_stop` of the index's commit | `land_stop` | `land_stop_unknown` (deferred) |
 | proof rules unchanged since env (`proof_rules`) | `main_sync_hist.rules` of env and of the index's commit | `proof_rules_changed` | `rules_unknown` (deferred) |
+| catalogue unchanged since env (every path: the lint's extra problems, `content/proposals` + `content/physics/problems`) | `main_sync_hist.catalogue` (folder tree ids) of env and of the index's commit | `catalogue_changed` | `catalogue_unknown` (deferred) |
 | statement not flagged in review (`flags_of`) | `main_sync_hist.flagged` of the index's commit | `flagged_in_review` | `flags_unknown` (deferred) |
 | a replacement keeps main's `-- Credit:`/`-- Source:` lines | NOT PORTED: the site has no file contents of main | — | `headers_unverifiable` (deferred: every proof replacing a file on main) |
 
@@ -52,6 +53,19 @@ when the index first and last held it, and the facts below) and `main_files`:
   JSON, `MAIN_FLAGGED_MAX_BYTES`, which the site checks again: past it, unknown, and new proofs defer `flags_unknown`). The site stores them in `main_sync_hist` (migration `0010_main_sync_hist.sql`, the newest
   `MAIN_HIST_KEEP` 500 commits by `first_at`). Until a sync carries them, every lane accept is deferred
   `land_stop_unknown`: nothing is credited through the lane, as before r7.
+- `facts.catalogue` (`{dir: tree id or null}`, both folders, sent only when each present entry is a tree) is stored in
+  `main_sync_hist.catalogue` (migration `0023_main_sync_hist_catalogue.sql`, a NO-OP: the Worker's init adds the column;
+  rows from before read NULL and defer `catalogue_unknown`). The check compares the index's commit only: a catalogue
+  change on main that the index has not published yet (up to `MAIN_INDEX_MAX_AGE_MS`) is not seen, and nothing after
+  acceptance re-checks it. So, before `OMA_ACCEPT_CREDIT=1` or the accept mirror goes live: (1) the mirror re-checks,
+  per row and on every LIVE it plans against, `git diff-tree --no-renames --quiet <receipt env_commit> LIVE --
+  <catalogue_files path>` (and the proof rules + prereqs), holding the row pending on a difference or a read error;
+  (2) credit is final only at mirror time (or acceptance is ordered after catalogue publication).
+- `SITE_ACCEPT_MIRROR` must be `1` whenever `OMA_ACCEPT_CREDIT` is `1`. A row credited at acceptance is paid once the
+  mirror lands it or once its catalogue is confirmed. With credit on and the mirror off, accepted rows hold their paths
+  and can stay unpaid. Turn the mirror on with credit (or before it) and off only after credit is off and no row is
+  pending. `/api/ledger-status` shows `mirror_lag` and warns `mirror_lagging` when credit is on and a row has waited
+  for its mirror more than 6 h (`MIRROR_LAG_WARN_MS`).
 - The GitHub lanes' accepts (OIDC) are unchanged: their `admit` and `envOnMain` are still taken as sent.
 
 ## Modes
@@ -66,6 +80,17 @@ The site decides the mode and its gate enforces it; the lane reads it from `main
 | rejected | never | signed rejections reported (below) | never |
 | re-check bound | each receipt sent to hz1 at most once (`ACCEPT_LANE_SHADOW_MAX_CHECKS` 1), then `laneSkip` | at most `ACCEPT_LANE_MAX_CHECKS` (3); retryAt doubles each time; then `laneSkip` | — |
 | claim size | `ACCEPT_LANE_SHADOW_FILES` (10), never more (`strictN`) | min(200, room), never more | — |
+
+**New paths only (`ACCEPT_LANE_NEW_PATHS=1`, off by default).** The lane's claim then carries `newPaths: true`, and the
+site's claim query (lib/submitstore.ts `claim`, the submission's own tests) leaves out every submission with an
+outstanding (queued or claimed) file whose path is on main in the site's index (`main_files` at `main_sync.load_gen`,
+by primary key), and claims nothing while no index is published. Such a file can never be credited at acceptance
+(`path_on_main`: `already_on_main`, or a replacement, `headers_unverifiable`), so the lane stops claiming files only to
+give them back. Whole submissions as always: a statement never leaves without the proofs filed with it, nor a proof
+without its statement; a submission with any file on main stays with the GitHub lanes (or becomes claimable here once
+the already-on-main purge has ended its identical files). Fair share, turns and every other rule are unchanged; without
+`newPaths` the claim's SQL is exactly as before. The site echoes `newPaths: true`; a site that does not (older) is
+logged by the lane and the claim goes on.
 
 **Why shadow costs hz1 almost nothing.** The GitHub lanes already call `accept_shadow` on their own receipts, so the
 accept lane only needs to exercise its own path: about 10 files every 10 minutes (~60/h, ~12% of hz1's ~520/h
@@ -283,12 +308,15 @@ LEANFAST_URL=https://157-180-12-53.sslip.io
 LEANFAST_KEY_ID=lts-hzlane-1
 LEANFAST_SECRET_FILE=/etc/lts/lts-hzlane-1.key
 ACCEPT_LANE_RECEIPT_KEYS={"748a0fabf475b93f":"QoWIuWenDf9qNkxUM2XnDKtuJqvvPGZEjDzvmbzJ6J8="}
+# (unset: tools/receipt_keys.json beside the script, every checking box's public key; docs/checking-boxes.md)
 # (one claim in flight: tools/accept_lane.py clamps ACCEPT_LANE_INFLIGHT to 1 whatever this says)
 ACCEPT_LANE_INFLIGHT=1
 ACCEPT_LANE_SHADOW_FILES=10
 ACCEPT_LANE_SHADOW_INTERVAL=600
 ACCEPT_LANE_REJECT=auto
 ACCEPT_LANE_STATUS_FILE=/run/lts-lane/status.json
+# (optional: claim only submissions with no file already on main; off unless "1")
+# ACCEPT_LANE_NEW_PATHS=1
 ```
 
 `/etc/systemd/system/lts-accept-lane.service` (Julian's unit for hz1, box review of 310860f, as given; check with

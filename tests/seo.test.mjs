@@ -132,7 +132,7 @@ test("the sitemap index lists the profiles; /propose (a 308 to /submit) is not l
   const sm = source("lib/sitemaps.ts");
   assert.match(sm, /return \[pages, "profiles", \.\.\.problems\]/);
   assert.match(sm, /if \(name === "profiles"\) return profileEntries\(\);/);
-  assert.match(sm, /getLeaderboard2\(\)\.catch\(/, "a leaderboard outage leaves the file empty, never a 500");
+  assert.match(sm, /getLeaderboardKept\(\)\.catch\(/, "a leaderboard outage leaves the file empty, never a 500");
   assert.match(sm, /\(SUBMIT_ENABLED \? \["submit", "proposed"\] : \["propose"\]\)/);
   assert.ok(!/"status", "propose"/.test(sm));
   assert.match(source("app/propose/page.tsx"), /if \(SUBMIT_ENABLED\) permanentRedirect\("\/submit"\)/, "the redirect this relies on");
@@ -163,7 +163,7 @@ test("the Worker keeps machine answers out of the index: the API, agent briefs a
   const m = /const NOINDEX = (\/.+\/);\n/.exec(source("worker/entry.ts"));
   assert.ok(m, "NOINDEX in worker/entry.ts");
   const NOINDEX = new Function(`return ${m[1]}`)();
-  for (const p of ["/api/stats", "/r/12", "/join.txt", "/p/X/agent.txt", "/physics/p/X/agent.txt", "/biology/p/X/agent.txt"]) assert.ok(NOINDEX.test(p), p);
+  for (const p of ["/api/stats", "/r/12", "/join.txt", "/math.txt", "/physics.txt", "/biology.txt", "/p/X/agent.txt", "/physics/p/X/agent.txt", "/biology/p/X/agent.txt"]) assert.ok(NOINDEX.test(p), p);
   for (const p of ["/", "/p/X", "/a/Ada", "/r", "/robots.txt", "/sitemap.xml", "/sitemaps/pages.xml", "/biology/p/X", "/review", "/rss"]) assert.ok(!NOINDEX.test(p), p);
 });
 

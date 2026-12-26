@@ -1,56 +1,47 @@
 import OMAStatements.S_mo_485601
-import Mathlib
 
-open scoped InnerProductSpace in
+open InnerProductSpace
+
+lemma OMA.mo485601_ker {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+    [FiniteDimensional ℝ V] (d : V →ₗ[ℝ] V) (h : V)
+    (hL : (d.comp d.adjoint + d.adjoint.comp d) h = 0) :
+    d h = 0 ∧ d.adjoint h = 0 := by
+  have h1 : inner ℝ ((d.comp d.adjoint + d.adjoint.comp d) h) h
+      = inner ℝ (d.adjoint h) (d.adjoint h) + inner ℝ (d h) (d h) := by
+    simp only [LinearMap.add_apply, LinearMap.comp_apply, inner_add_left]
+    rw [LinearMap.adjoint_inner_right, LinearMap.adjoint_inner_left]
+  rw [hL, inner_zero_left] at h1
+  have a := real_inner_self_nonneg (x := d.adjoint h)
+  have b := real_inner_self_nonneg (x := d h)
+  have e1 : inner ℝ (d h) (d h) = (0:ℝ) := by linarith
+  have e2 : inner ℝ (d.adjoint h) (d.adjoint h) = (0:ℝ) := by linarith
+  exact ⟨inner_self_eq_zero.mp e1, inner_self_eq_zero.mp e2⟩
+
 theorem OMA.solution : type_of% @OMA.S_mo_485601.main := by
-  intro V _ _ _ d hdd δ L
-  have hdd' : ∀ x, d (d x) = 0 := fun x => by
-    have := congrArg (fun f : V →ₗ[ℝ] V => f x) hdd
-    simpa using this
-  have hδ : ∀ x, δ x = LinearMap.adjoint d x := fun x => rfl
-  have hL : ∀ x, L x = d (δ x) + δ (d x) := fun x => rfl
-  have a1 : ∀ x y, ⟪δ x, y⟫_ℝ = ⟪x, d y⟫_ℝ := fun x y => LinearMap.adjoint_inner_left d y x
-  have a2 : ∀ x y, ⟪x, δ y⟫_ℝ = ⟪d x, y⟫_ℝ := fun x y => LinearMap.adjoint_inner_right d x y
-  have kerL : ∀ h, L h = 0 → d h = 0 ∧ δ h = 0 := by
-    intro h hh
-    have e : ⟪L h, h⟫_ℝ = ⟪δ h, δ h⟫_ℝ + ⟪d h, d h⟫_ℝ := by
-      rw [hL, inner_add_left, real_inner_comm (δ h) (δ h), a2, a1]
-      try rw [real_inner_comm]
-    rw [hh, inner_zero_left] at e
-    have p1 := real_inner_self_nonneg (x := δ h)
-    have p2 := real_inner_self_nonneg (x := d h)
-    have z1 : ⟪δ h, δ h⟫_ℝ = 0 := by linarith
-    have z2 : ⟪d h, d h⟫_ℝ = 0 := by linarith
-    exact ⟨inner_self_eq_zero.1 z2, inner_self_eq_zero.1 z1⟩
+  intro V _ _ _ d hd
+  have hdd : ∀ x, d (d x) = 0 := fun x => by
+    simpa using LinearMap.congr_fun hd x
   refine ⟨?_, ?_, ?_⟩
-  · apply LinearMap.ext
-    intro x
-    simp only [LinearMap.comp_apply]
-    rw [hL, hL, map_add, hdd', hdd', map_zero, add_zero, zero_add]
+  · ext x
+    simp [hdd]
   · intro z hz
-    rw [hL, hz, map_zero, add_zero]
+    simp [hz]
   · intro z hz
-    obtain ⟨p, hp, h, hh, rfl⟩ :=
-      Submodule.exists_add_mem_mem_orthogonal (K := LinearMap.range d) z
-    obtain ⟨y, rfl⟩ := LinearMap.mem_range.1 hp
-    have hdh : d h = 0 := by
-      rw [map_add, hdd', zero_add] at hz; exact hz
-    have hδh : δ h = 0 := by
-      rw [Submodule.mem_orthogonal] at hh
-      have := hh (d (δ h)) (LinearMap.mem_range_self d (δ h))
-      have h2 : ⟪δ h, δ h⟫_ℝ = 0 := by rw [a2]; exact this
-      exact inner_self_eq_zero.1 h2
-    refine ⟨h, ⟨by rw [hL, hdh, hδh, map_zero, map_zero, add_zero], y, add_comm _ _⟩, ?_⟩
-    rintro h' ⟨hL', y', he⟩
-    obtain ⟨-, hδ'⟩ := kerL h' hL'
-    have hw : h' - h = d (y - y') := by
-      rw [map_sub]
-      have : d y + h = h' + d y' := he
-      rw [sub_eq_sub_iff_add_eq_add]
-      exact this.symm
-    have hδw : δ (h' - h) = 0 := by rw [map_sub, hδ', hδh, sub_zero]
-    have : ⟪h' - h, h' - h⟫_ℝ = 0 := by
-      calc ⟪h' - h, h' - h⟫_ℝ = ⟪d (y - y'), h' - h⟫_ℝ := by rw [← hw]
-        _ = ⟪y - y', δ (h' - h)⟫_ℝ := (a2 _ _).symm
-        _ = 0 := by rw [hδw, inner_zero_right]
-    exact sub_eq_zero.1 (inner_self_eq_zero.1 this)
+    obtain ⟨a, ha, b, hb, rfl⟩ :=
+      (LinearMap.range d).exists_add_mem_mem_orthogonal z
+    obtain ⟨y, rfl⟩ := ha
+    have hdb : d b = 0 := by simpa [hdd] using hz
+    have hδb : d.adjoint b = 0 := by
+      apply (inner_self_eq_zero (𝕜 := ℝ)).mp
+      rw [LinearMap.adjoint_inner_right]
+      rw [real_inner_comm]
+      exact (Submodule.mem_orthogonal' _ _).mp hb _ ⟨_, rfl⟩
+    refine ⟨b, ⟨by simp [hdb, hδb], y, add_comm _ _⟩, ?_⟩
+    rintro h ⟨hL, w, hw⟩
+    obtain ⟨-, hδh⟩ := OMA.mo485601_ker d h hL
+    have hdiff : h - b = d (y - w) := by
+      rw [map_sub]; linear_combination (norm := module) -hw
+    have : inner ℝ (h - b) (d (y - w)) = (0:ℝ) := by
+      rw [← LinearMap.adjoint_inner_left, map_sub, hδh, hδb, sub_zero, inner_zero_left]
+    rw [← hdiff] at this
+    exact sub_eq_zero.mp (inner_self_eq_zero.mp this)

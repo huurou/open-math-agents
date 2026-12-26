@@ -82,7 +82,11 @@ async function setup(rows = [[70, "proofs/a.lean"], [71, "proofs/b.lean"], [72, 
     db.prepare("INSERT INTO sub_queue (seq, submission, state, claim, claim_until, updated_at) VALUES (?, 'sub1', 'claimed', ?, ?, ?)").run(seq, CLAIM, ISO(3600_000), ISO(-60_000));
   }
   for (const q of PR_LEDGER_SCHEMA) db.exec(q);
-  db.prepare("INSERT INTO pr_ledger_c9_head (k, gen, next_part, gen_parts, gen_seed, gen_base, done_gen, seeded, through_at, updated_at) VALUES (1, 1, NULL, 1, 1, NULL, 1, 1, ?, ?)").run(ISO(0), ISO(0));
+  db.prepare("INSERT INTO pr_ledger_c9_head (k, gen, next_part, gen_parts, gen_seed, gen_base, done_gen, seeded, through_at, updated_at, from_at) VALUES (1, 1, NULL, 1, 1, 0, 1, 1, ?, ?, '2000-01-01T00:00:00.000Z')").run(ISO(0), ISO(0));
+  // (a head seeded by contract 12: its c12_gen = done_gen, as a contract-12 seed's final chunk leaves it (round 3,
+  // lib/acceptshadow.ts ledgerSeededC12); added when the head came from the migrations, as the Worker's first use adds it)
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('pr_ledger_c9_head') WHERE name = 'c12_gen'").get()) db.exec("ALTER TABLE pr_ledger_c9_head ADD COLUMN c12_gen INTEGER");
+  db.exec("UPDATE pr_ledger_c9_head SET c12_gen = done_gen");
   // (shadow-accept r3: the credit at acceptance is armed only once sub_meta 'accept_credit_on' is ACCEPT_CREDIT_ARM_MS old)
   db.prepare("INSERT OR REPLACE INTO sub_meta (k, v) VALUES ('accept_credit_on', ?)").run(ISO(-86_400_000));
   return { db, dbx };
@@ -124,9 +128,11 @@ async function laneSite(dbx, o = {}) {
 // main_sync_hist rows (lib/submitstore.ts; what a sync's publish writes): the index commit MAIN published a minute ago,
 // with its facts (no land stop, the rules' blobs RULES, nothing flagged), unless told otherwise
 const RULES = `tools/lint.py=${"6".repeat(40)};tools/large_proofs.txt=${"7".repeat(40)}`;
+const CAT = `content/proposals=${"a".repeat(40)};content/physics/problems=${"b".repeat(40)}`;
 function hist(db, commit, agoMs, o = {}) {
-  db.prepare("INSERT OR REPLACE INTO main_sync_hist (commit_sha, first_at, last_at, land_stop, rules, flagged) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(commit, ISO(-agoMs), ISO(-agoMs), "landStop" in o ? o.landStop : 0, "rules" in o ? o.rules : RULES, "flagged" in o ? o.flagged : "[]");
+  db.prepare("INSERT OR REPLACE INTO main_sync_hist (commit_sha, first_at, last_at, land_stop, rules, flagged, catalogue) VALUES (?, ?, ?, ?, ?, ?, ?)")
+    .run(commit, ISO(-agoMs), ISO(-agoMs), "landStop" in o ? o.landStop : 0, "rules" in o ? o.rules : RULES, "flagged" in o ? o.flagged : "[]",
+         "catalogue" in o ? o.catalogue : CAT);
 }
 const marks = (db) => db.prepare("SELECT COUNT(*) AS n FROM sub_lane_skip2").get().n;
 const states = (db) => Object.fromEntries(db.prepare("SELECT seq, state FROM sub_queue ORDER BY seq").all().map((r) => [r.seq, r.state]));
@@ -205,6 +211,39 @@ test("envOnMain from the history: a recorded env_commit within the window is adm
     [76, false, ["not_admitted", "admit:env_unknown", "env_commit_unknown"]],   // (never recorded)
   ]);
   assert.equal(marks(db), 0, "deferred: no mark");
+});
+
+test("catalogue: a contract changed or removed between env_commit and the index commit is never admitted (every path); not recorded: deferred", async () => {
+  const { db, dbx } = await setup([[70, "statements/s9.lean"], [71, "reductions/s9.R1.lean"], [72, "proofs/a.lean"], [73, "proofs/b.lean"], [74, "statements/s8.lean"]]);
+  const { k, post } = await laneSite(dbx);
+  const E1 = "1".repeat(40), E2 = "2".repeat(40), E3 = "3".repeat(40);
+  hist(db, MAIN, 60_000);
+  hist(db, E1, 3600_000, { catalogue: `content/proposals=${"a".repeat(40)};content/physics/problems=${"c".repeat(40)}` });   // a physics contract changed since
+  hist(db, E2, 3600_000, { catalogue: null });                // recorded before migration 0023: unknown
+  hist(db, E3, 3600_000);                                     // the same catalogue as MAIN
+  const f = async (seq, path, env) => laneFile(seq, path, await k.sign(record(seq, path, { env_commit: env })), { envCommit: env });
+  const [[, body]] = await quietly(async () => post({ action: "accept", claim: CLAIM, files: [
+    await f(70, "statements/s9.lean", E1), await f(71, "reductions/s9.R1.lean", E1), await f(72, "proofs/a.lean", E1),
+    await f(73, "proofs/b.lean", E2), await f(74, "statements/s8.lean", E3),
+  ] }));
+  assert.deepEqual(body.results.map((r) => [r.seq, r.credited, r.refuse]), [
+    [70, false, ["not_admitted", "admit:catalogue_changed"]],
+    [71, false, ["not_admitted", "admit:catalogue_changed"]],
+    [72, false, ["not_admitted", "admit:catalogue_changed"]],
+    [73, false, ["not_admitted", "admit:catalogue_unknown"]],
+    [74, true, []],
+  ]);
+  assert.equal(marks(db), 0, "deferred and refused alike: no mark");
+});
+
+test("catalogue: env_commit is the index commit itself: nothing to compare (its catalogue is main's), even when not recorded", async () => {
+  const { db, dbx } = await setup([[70, "statements/s9.lean"]]);
+  const { k, post } = await laneSite(dbx);
+  hist(db, MAIN, 60_000, { catalogue: null });
+  const [[, body]] = await quietly(async () => post({ action: "accept", claim: CLAIM, files: [
+    laneFile(70, "statements/s9.lean", await k.sign(record(70, "statements/s9.lean"))),
+  ] }));
+  assert.deepEqual(body.results.map((r) => [r.seq, r.credited, r.refuse]), [[70, true, []]]);
 });
 
 test("an unknown env_commit is deferred and retryable: given back, then admitted once the site has recorded it", async () => {

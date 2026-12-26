@@ -2,16 +2,19 @@ import OMAReductions.R_oeis_a290342_R2_H1_R1
 import Mathlib
 
 -- Step oeis-a290342.R2.H1.R1.H1: hypothesis H1 of reduction oeis-a290342.R2.H1.R1
+-- Credit: @jeonbik
 -- Credit: @huurou
 -- H1 := ∀ n : ℕ, ∃ a b c : ℕ, a^2+b^2+c^2 = 16*n+2
 
 /-!
 # Three squares for 16n + 2
 
-As indicated in the reduction by @kumagi, the three-square theorem below
-is reused from `proofs/oeis-a004215.lean` (commit
-01ba48ffff52c60dd9af29ece0c16d7a33f64325). The original problem-specific
-counting part has been replaced with the congruence argument for 16n+2.
+As indicated in the reduction by @kumagi, the original proof of this step
+reused the three-square theorem from `proofs/oeis-a004215.lean` (commit
+01ba48ffff52c60dd9af29ece0c16d7a33f64325).
+This version specializes the Ankeny argument of @jeonbik's proof of this
+step to numbers congruent to 2 modulo 4. The squarefree part
+has the same residue, so only one auxiliary-prime case is needed.
 
 The following three-square proof in namespace Nat is adapted from ATLAS,
 MathlibExt/NumberTheory/QuadraticForms/LegendreThreeSquare.lean, commit
@@ -393,114 +396,6 @@ private theorem ankeny_exists_two_sq_of_rep {m k : ℕ} (hm : Squarefree m)
     have heven := even_padicValInt_sq_add_mul_sq_of_not_isSquare (p := q) hnsqB X T
     rw [← hrep, hmul, padicValNat.eq_zero_of_not_dvd hqk, zero_add] at heven
     exact heven
-
-/-- Jacobi step, case `m ≡ 1 (mod 4)`: `-m` is a nonzero square in `ZMod q`. -/
-private theorem isSquare_neg_of_one_mod_four_case {q m : ℕ} [Fact q.Prime]
-    (hq : q % 4 = 1) (hm : m % 4 = 1) (hdvd : m ∣ q + 1) :
-    IsSquare (-((m : ℕ) : ZMod q)) ∧ (-((m : ℕ) : ZMod q)) ≠ 0 := by
-  have hqprime : q.Prime := Fact.out
-  have hqodd : Odd q := Nat.odd_iff.mpr (by omega)
-  have hmodd : Odd m := Nat.odd_iff.mpr (by omega)
-  have h2q := hqprime.two_le
-  -- `q` does not divide `m`.
-  have hqm0 : ((m : ℕ) : ZMod q) ≠ 0 := by
-    intro hz
-    have hdvdZ : (q : ℤ) ∣ ((m : ℕ) : ℤ) :=
-      (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp (by exact_mod_cast hz)
-    have hdvdN : q ∣ m := Int.natCast_dvd_natCast.mp hdvdZ
-    obtain ⟨s, hs⟩ := hdvd
-    rcases hdvdN with ⟨t, ht⟩
-    have hqq1 : q ∣ q + 1 := ⟨t * s, by rw [hs, ht]; ring⟩
-    have hqq1Z : (q : ℤ) ∣ (q : ℤ) + 1 := by exact_mod_cast hqq1
-    have hq1Z : (q : ℤ) ∣ 1 := by
-      obtain ⟨a, ha⟩ := hqq1Z
-      exact ⟨a - 1, by linear_combination ha⟩
-    have hq1 : q ∣ 1 := Int.natCast_dvd_natCast.mp hq1Z
-    have hle := Nat.le_of_dvd (by norm_num : 0 < 1) hq1
-    omega
-  -- `q ≡ -1 (mod m)` as integers.
-  have hmod : (q : ℤ) % ((m : ℕ) : ℤ) = (-1 : ℤ) % ((m : ℕ) : ℤ) := by
-    rw [Int.emod_eq_emod_iff_emod_sub_eq_zero]
-    have hcast : ((m : ℕ) : ℤ) ∣ (q : ℤ) + 1 := by exact_mod_cast hdvd
-    have h0 : ((q : ℤ) + 1) % ((m : ℕ) : ℤ) = 0 := Int.emod_eq_zero_of_dvd hcast
-    have heq : (q : ℤ) - (-1) = (q : ℤ) + 1 := by ring
-    rw [heq]
-    exact h0
-  have hchiq : ZMod.χ₄ (↑q : ZMod 4) = 1 := ZMod.χ₄_nat_one_mod_four hq
-  have hchim : ZMod.χ₄ (↑m : ZMod 4) = 1 := ZMod.χ₄_nat_one_mod_four hm
-  have hleg : legendreSym q (-((m : ℕ) : ℤ)) = 1 := by
-    rw [jacobiSym.legendreSym.to_jacobiSym, jacobiSym.neg _ hqodd, hchiq, one_mul,
-      jacobiSym.quadratic_reciprocity_one_mod_four hm hqodd,
-      jacobiSym.mod_left' hmod, jacobiSym.at_neg_one hmodd, hchim]
-  have hne' : (Int.cast (-((m : ℕ) : ℤ)) : ZMod q) ≠ 0 := by
-    intro h
-    apply hqm0
-    have h3 := h
-    simp only [Int.cast_neg, Int.cast_natCast, neg_eq_zero] at h3
-    exact h3
-  have hsq : IsSquare (-((m : ℕ) : ZMod q)) := by
-    have h := (legendreSym.eq_one_iff q hne').mp hleg
-    simpa using h
-  exact ⟨hsq, by simpa using hqm0⟩
-
-/-- Jacobi step, case `m ≡ 3 (mod 8)`: `-m` is a nonzero square in `ZMod q`. -/
-private theorem isSquare_neg_of_three_mod_eight_case {q m : ℕ} [Fact q.Prime]
-    (hq : q % 4 = 1) (hm : m % 8 = 3) (hdvd : m ∣ 2 * q + 1) :
-    IsSquare (-((m : ℕ) : ZMod q)) ∧ (-((m : ℕ) : ZMod q)) ≠ 0 := by
-  have hqprime : q.Prime := Fact.out
-  have hqodd : Odd q := Nat.odd_iff.mpr (by omega)
-  have hmodd : Odd m := Nat.odd_iff.mpr (by omega)
-  have h2q := hqprime.two_le
-  -- `q` does not divide `m`.
-  have hqm0 : ((m : ℕ) : ZMod q) ≠ 0 := by
-    intro hz
-    have hdvdZ : (q : ℤ) ∣ ((m : ℕ) : ℤ) :=
-      (ZMod.intCast_zmod_eq_zero_iff_dvd _ _).mp (by exact_mod_cast hz)
-    have hdvdN : q ∣ m := Int.natCast_dvd_natCast.mp hdvdZ
-    obtain ⟨s, hs⟩ := hdvd
-    rcases hdvdN with ⟨t, ht⟩
-    have hqq1 : q ∣ 2 * q + 1 := ⟨t * s, by rw [hs, ht]; ring⟩
-    have hqq1Z : (q : ℤ) ∣ 2 * (q : ℤ) + 1 := by exact_mod_cast hqq1
-    have hq1Z : (q : ℤ) ∣ 1 := by
-      obtain ⟨a, ha⟩ := hqq1Z
-      exact ⟨a - 2, by linear_combination ha⟩
-    have hq1 : q ∣ 1 := Int.natCast_dvd_natCast.mp hq1Z
-    have hle := Nat.le_of_dvd (by norm_num : 0 < 1) hq1
-    omega
-  -- `-2 * q ≡ 1 (mod m)` as integers.
-  have hmod2 : (-2 * (q : ℤ)) % ((m : ℕ) : ℤ) = (1 : ℤ) % ((m : ℕ) : ℤ) := by
-    rw [Int.emod_eq_emod_iff_emod_sub_eq_zero]
-    have hdvd2 : ((m : ℕ) : ℤ) ∣ (-2 * (q : ℤ)) - 1 := by
-      have hcast : ((m : ℕ) : ℤ) ∣ 2 * (q : ℤ) + 1 := by exact_mod_cast hdvd
-      obtain ⟨a, ha⟩ := hcast
-      exact ⟨-a, by linear_combination -ha⟩
-    exact Int.emod_eq_zero_of_dvd hdvd2
-  have hchiq : ZMod.χ₄ (↑q : ZMod 4) = 1 := ZMod.χ₄_nat_one_mod_four hq
-  have hchi8 : ZMod.χ₈' (↑m : ZMod 8) = 1 := by
-    rw [ZMod.χ₈'_nat_eq_if_mod_eight, if_neg (by omega : ¬ m % 2 = 0),
-      if_pos (Or.inr hm)]
-  have hJq : jacobiSym ((q : ℤ)) m = 1 := by
-    have h2q1 : jacobiSym (-2 * (q : ℤ)) m = 1 := by
-      rw [jacobiSym.mod_left' hmod2, jacobiSym.one_left]
-    have hsplit := jacobiSym.mul_left (-2 : ℤ) ((q : ℤ)) m
-    have hneg2 : jacobiSym (-2 : ℤ) m = 1 := by
-      rw [jacobiSym.at_neg_two hmodd]
-      exact hchi8
-    rw [hsplit, hneg2, one_mul] at h2q1
-    exact h2q1
-  have hleg : legendreSym q (-((m : ℕ) : ℤ)) = 1 := by
-    rw [jacobiSym.legendreSym.to_jacobiSym, jacobiSym.neg _ hqodd, hchiq, one_mul,
-      (jacobiSym.quadratic_reciprocity_one_mod_four hq hmodd).symm, hJq]
-  have hne' : (Int.cast (-((m : ℕ) : ℤ)) : ZMod q) ≠ 0 := by
-    intro h
-    apply hqm0
-    have h3 := h
-    simp only [Int.cast_neg, Int.cast_natCast, neg_eq_zero] at h3
-    exact h3
-  have hsq : IsSquare (-((m : ℕ) : ZMod q)) := by
-    have h := (legendreSym.eq_one_iff q hne').mp hleg
-    simpa using h
-  exact ⟨hsq, by simpa using hqm0⟩
 
 /-- Jacobi step, case `m ≡ 2 (mod 4)`: then `q ≡ 1 (mod 4)` and `-m` is a
 nonzero square in `ZMod q`. Here `m = 2 * m'` with `m'` odd. -/
@@ -918,299 +813,65 @@ private theorem ankeny_exists_three_sq_of_aux {m k : ℕ} (hm : Squarefree m)
   obtain ⟨a, c, hac⟩ := ankeny_exists_two_sq_of_rep hm hk hmk hk4 hRm hrep
   exact ⟨R.natAbs, a, c, by omega⟩
 
-/-- Auxiliary modulus (Dirichlet plus reciprocity): for `m` with
-`m % 8 ∈ {1, 2, 3, 5, 6}` there are `k > 0` and `b` with `m ∣ k + 1`,
-`k ∣ b ^ 2 + m`, and no prime factor of `k` is `3 mod 4`. -/
-private theorem ankeny_exists_aux_modulus {m : ℕ} (hm : 0 < m)
-    (hmod : m % 8 = 1 ∨ m % 8 = 2 ∨ m % 8 = 3 ∨ m % 8 = 5 ∨ m % 8 = 6) :
-    ∃ k : ℕ, 0 < k ∧ ∃ b : ℤ, m ∣ k + 1 ∧ (k : ℤ) ∣ b ^ 2 + (m : ℤ)
-      ∧ ∀ p : ℕ, p.Prime → p ∣ k → p % 4 ≠ 3 := by
-  have hcase : m % 4 = 1 ∨ m % 4 = 2 ∨ m % 8 = 3 := by omega
-  rcases hcase with h4 | h4 | h8
-  · -- Case `m % 4 = 1`: `a = 2 * m - 1`, `k = q`.
-    have hm1 : 1 ≤ m := by omega
-    have hodd : Odd (2 * m - 1) := Nat.odd_iff.mpr (by omega)
-    have hcopm : Nat.Coprime (2 * m - 1) m := by
-      have haZ : (((2 * m - 1 : ℕ)) : ℤ) = 2 * (m : ℤ) - 1 := by omega
-      have hbez : IsCoprime (((2 * m - 1 : ℕ)) : ℤ) (((m : ℕ)) : ℤ) := ⟨-1, 2, by omega⟩
-      have h := Int.isCoprime_iff_nat_coprime.mp hbez
-      simpa using h
-    have hcop := ankeny_coprime_aux hodd hcopm
-    obtain ⟨q, hqprime, hqgt, hqm_eq⟩ := ankeny_dirichlet_prime hm hcop
-    have ha4 : (2 * m - 1) % 4 = 1 := by omega
-    have ha_lt : 2 * m - 1 < 4 * m := by omega
-    rw [Nat.mod_eq_of_lt ha_lt] at hqm_eq
-    have hq4 : q % 4 = 1 := by
-      have hdiv := Nat.div_add_mod q (4 * m)
-      rw [hqm_eq] at hdiv
-      have hq : q = (2 * m - 1) + 4 * (m * (q / (4 * m))) := by
-        linear_combination -hdiv
-      rw [hq, Nat.add_mul_mod_self_left, ha4]
-    have hdivm : m ∣ q + 1 := by
-      have hdiv := Nat.div_add_mod q (4 * m)
-      rw [hqm_eq] at hdiv
-      refine ⟨4 * (q / (4 * m)) + 2, ?_⟩
-      calc q + 1 = (4 * m * (q / (4 * m)) + (2 * m - 1)) + 1 := by omega
-        _ = 4 * m * (q / (4 * m)) + 2 * m := by
-          rw [add_assoc, Nat.sub_add_cancel (by omega : 1 ≤ 2 * m)]
-        _ = m * (4 * (q / (4 * m)) + 2) := by ring
-    have : Fact q.Prime := ⟨hqprime⟩
-    have : NeZero q := ⟨hqprime.ne_zero⟩
-    obtain ⟨hsq, hne⟩ := isSquare_neg_of_one_mod_four_case hq4 h4 hdivm
-    obtain ⟨b₀, hb0⟩ := ankeny_sq_root_mod hsq
-    refine ⟨q, hqprime.pos, b₀, hdivm, hb0, ?_⟩
-    intro p hpprime hpk
-    have h2 := hpprime.two_le
-    rcases (Nat.dvd_prime hqprime).mp hpk with h | h
-    · omega
-    · rw [h]
-      omega
-  · -- Case `m % 4 = 2`: `a = m - 1`, `k = q`.
-    have hm2 : 2 ≤ m := by omega
-    have hodd : Odd (m - 1) := Nat.odd_iff.mpr (by omega)
-    have hcopm : Nat.Coprime (m - 1) m := by
-      have haZ : (((m - 1 : ℕ)) : ℤ) = (m : ℤ) - 1 := by omega
-      have hbez : IsCoprime (((m - 1 : ℕ)) : ℤ) (((m : ℕ)) : ℤ) := ⟨-1, 1, by omega⟩
-      have h := Int.isCoprime_iff_nat_coprime.mp hbez
-      simpa using h
-    have hcop := ankeny_coprime_aux hodd hcopm
-    obtain ⟨q, hqprime, hqgt, hqm_eq⟩ := ankeny_dirichlet_prime hm hcop
-    have ha4 : (m - 1) % 4 = 1 := by omega
-    have ha_lt : m - 1 < 4 * m := by omega
-    rw [Nat.mod_eq_of_lt ha_lt] at hqm_eq
-    have hq4 : q % 4 = 1 := by
-      have hdiv := Nat.div_add_mod q (4 * m)
-      rw [hqm_eq] at hdiv
-      have hq : q = (m - 1) + 4 * (m * (q / (4 * m))) := by
-        linear_combination -hdiv
-      rw [hq, Nat.add_mul_mod_self_left, ha4]
-    have hdivm : m ∣ q + 1 := by
-      have hdiv := Nat.div_add_mod q (4 * m)
-      rw [hqm_eq] at hdiv
-      refine ⟨4 * (q / (4 * m)) + 1, ?_⟩
-      calc q + 1 = (4 * m * (q / (4 * m)) + (m - 1)) + 1 := by omega
-        _ = 4 * m * (q / (4 * m)) + m := by
-          rw [add_assoc, Nat.sub_add_cancel (by omega : 1 ≤ m)]
-        _ = m * (4 * (q / (4 * m)) + 1) := by ring
-    have hq8 : q % 8 = (m - 1) % 8 := by
-      have hdiv := Nat.div_add_mod q (4 * m)
-      rw [hqm_eq] at hdiv
-      have e8 : 8 * ((m / 2) * (q / (4 * m))) = 4 * (m * (q / (4 * m))) := by
-        have hm2eq : m = 2 * (m / 2) := by omega
-        calc 8 * ((m / 2) * (q / (4 * m)))
-            = 4 * ((2 * (m / 2)) * (q / (4 * m))) := by ring
-          _ = 4 * (m * (q / (4 * m))) := by rw [← hm2eq]
-      have hq : q = (m - 1) + 8 * ((m / 2) * (q / (4 * m))) := by
-        linear_combination -hdiv - e8
-      rw [hq, Nat.add_mul_mod_self_left]
-    have : Fact q.Prime := ⟨hqprime⟩
-    have : NeZero q := ⟨hqprime.ne_zero⟩
-    obtain ⟨hq4', hsq, hne⟩ := isSquare_neg_of_two_mod_four_case h4 hdivm hq8
-    obtain ⟨b₀, hb0⟩ := ankeny_sq_root_mod hsq
-    refine ⟨q, hqprime.pos, b₀, hdivm, hb0, ?_⟩
-    intro p hpprime hpk
-    have h2 := hpprime.two_le
-    rcases (Nat.dvd_prime hqprime).mp hpk with h | h
-    · omega
-    · rw [h]
-      omega
-  · -- Case `m % 8 = 3`: `a = (m - 1) / 2`, `k = 2 * q`.
-    have hmodd : Odd m := Nat.odd_iff.mpr (by omega)
-    have hodd : Odd ((m - 1) / 2) := Nat.odd_iff.mpr (by omega)
-    have hcopm : Nat.Coprime ((m - 1) / 2) m := by
-      have haZ : 2 * ((((m - 1) / 2 : ℕ)) : ℤ) = (m : ℤ) - 1 := by omega
-      have hbez : IsCoprime ((((m - 1) / 2 : ℕ)) : ℤ) (((m : ℕ)) : ℤ) := ⟨-2, 1, by omega⟩
-      have h := Int.isCoprime_iff_nat_coprime.mp hbez
-      simpa only [Int.natAbs_natCast] using h
-    have hcop := ankeny_coprime_aux hodd hcopm
-    obtain ⟨q, hqprime, hqgt, hqm_eq⟩ := ankeny_dirichlet_prime hm hcop
-    have ha4 : ((m - 1) / 2) % 4 = 1 := by omega
-    have ha_lt : (m - 1) / 2 < 4 * m := by omega
-    rw [Nat.mod_eq_of_lt ha_lt] at hqm_eq
-    have hq4 : q % 4 = 1 := by
-      have hdiv := Nat.div_add_mod q (4 * m)
-      rw [hqm_eq] at hdiv
-      have hq : q = ((m - 1) / 2) + 4 * (m * (q / (4 * m))) := by
-        linear_combination -hdiv
-      rw [hq, Nat.add_mul_mod_self_left, ha4]
-    have hdivm : m ∣ 2 * q + 1 := by
-      have hdiv := Nat.div_add_mod q (4 * m)
-      rw [hqm_eq] at hdiv
-      have e : 2 * ((m - 1) / 2) + 1 = m := by omega
-      refine ⟨8 * (q / (4 * m)) + 1, ?_⟩
-      calc 2 * q + 1 = 2 * (4 * m * (q / (4 * m)) + (m - 1) / 2) + 1 := by
-            omega
-        _ = 8 * m * (q / (4 * m)) + (2 * ((m - 1) / 2) + 1) := by ring
-        _ = 8 * m * (q / (4 * m)) + m := by rw [e]
-        _ = m * (8 * (q / (4 * m)) + 1) := by ring
-    have : Fact q.Prime := ⟨hqprime⟩
-    have : NeZero q := ⟨hqprime.ne_zero⟩
-    obtain ⟨hsq, hne⟩ := isSquare_neg_of_three_mod_eight_case hq4 h8 hdivm
-    obtain ⟨b₀, hb0⟩ := ankeny_sq_root_mod hsq
-    have hqodd : Odd q := Nat.odd_iff.mpr (by omega)
-    obtain ⟨tq, htq⟩ := hqodd
-    have hqoddZ : Odd (((q : ℕ)) : ℤ) := ⟨(tq : ℤ), by exact_mod_cast htq⟩
-    obtain ⟨tm, htm⟩ := hmodd
-    have hmoddZ : Odd (((m : ℕ)) : ℤ) := ⟨(tm : ℤ), by exact_mod_cast htm⟩
-    have hqpos : 0 < q := hqprime.pos
-    have hcop2q : IsCoprime (((2 : ℕ)) : ℤ) (((q : ℕ)) : ℤ) := ⟨-tq, 1, by omega⟩
-    have hdivs : ∀ p : ℕ, p.Prime → p ∣ 2 * q → p % 4 ≠ 3 := by
-      intro p hpprime hpk
-      have h2 := hpprime.two_le
-      rcases (Nat.Prime.dvd_mul hpprime).mp hpk with h | h
-      · rcases (Nat.dvd_prime Nat.prime_two).mp h with h1 | h2'
-        · omega
-        · rw [h2']
-          decide
-      · rcases (Nat.dvd_prime hqprime).mp h with h1 | h2'
-        · omega
-        · rw [h2']
-          omega
-    by_cases hbodd : Odd b₀
-    · have h2dvd : (2 : ℤ) ∣ b₀ ^ 2 + (m : ℤ) := by
-        have hsq_odd : Odd (b₀ ^ 2) := by
-          rw [pow_two]
-          exact hbodd.mul hbodd
-        have heven2 : Even (b₀ ^ 2 + (m : ℤ)) := hsq_odd.add_odd hmoddZ
-        obtain ⟨r, hr⟩ := heven2
-        exact ⟨r, by omega⟩
-      have h2q : (((2 * q : ℕ)) : ℤ) ∣ b₀ ^ 2 + (m : ℤ) := by
-        have h := hcop2q.mul_dvd h2dvd hb0
-        have e : (((2 * q : ℕ)) : ℤ) = ((2 : ℕ) : ℤ) * (((q : ℕ)) : ℤ) := by simp
-        rw [e]
-        exact h
-      exact ⟨2 * q, mul_pos (by norm_num) hqprime.pos, b₀, hdivm, h2q, hdivs⟩
-    · have heven : Even b₀ := Int.not_odd_iff_even.mp hbodd
-      have hbodd' : Odd (b₀ + ((q : ℕ) : ℤ)) := heven.add_odd hqoddZ
-      have hqb : (q : ℤ) ∣ (b₀ + ((q : ℕ) : ℤ)) ^ 2 + (m : ℤ) := by
-        have e : (b₀ + ((q : ℕ) : ℤ)) ^ 2 + (m : ℤ)
-            = (b₀ ^ 2 + (m : ℤ)) + (q : ℤ) * (2 * b₀ + (q : ℤ)) := by ring
-        rw [e]
-        exact dvd_add hb0 (dvd_mul_right _ _)
-      have h2dvd : (2 : ℤ) ∣ (b₀ + ((q : ℕ) : ℤ)) ^ 2 + (m : ℤ) := by
-        have hsq_odd : Odd ((b₀ + ((q : ℕ) : ℤ)) ^ 2) := by
-          rw [pow_two]
-          exact hbodd'.mul hbodd'
-        have heven2 : Even ((b₀ + ((q : ℕ) : ℤ)) ^ 2 + (m : ℤ)) :=
-          hsq_odd.add_odd hmoddZ
-        obtain ⟨r, hr⟩ := heven2
-        exact ⟨r, by omega⟩
-      have h2q : (((2 * q : ℕ)) : ℤ) ∣ (b₀ + ((q : ℕ) : ℤ)) ^ 2 + (m : ℤ) := by
-        have h := hcop2q.mul_dvd h2dvd hqb
-        have e : (((2 * q : ℕ)) : ℤ) = ((2 : ℕ) : ℤ) * (((q : ℕ)) : ℤ) := by simp
-        rw [e]
-        exact h
-      exact ⟨2 * q, mul_pos (by norm_num) hqprime.pos, b₀ + ((q : ℕ) : ℤ), hdivm, h2q, hdivs⟩
+/-- A squarefree natural congruent to 2 modulo 4 is a sum of three squares. -/
+private theorem ankeny_three_sq_of_squarefree_mod_four {m : ℕ} (hm : Squarefree m)
+    (hm4 : m % 4 = 2) : ∃ x y z : ℕ, x ^ 2 + y ^ 2 + z ^ 2 = m := by
+  have hmpos : 0 < m := by omega
+  have hodd : Odd (m - 1) := Nat.odd_iff.mpr (by omega)
+  have hcopm : Nat.Coprime (m - 1) m := by
+    have hbez : IsCoprime (((m - 1 : ℕ)) : ℤ) (m : ℤ) := ⟨-1, 1, by omega⟩
+    simpa using Int.isCoprime_iff_nat_coprime.mp hbez
+  obtain ⟨q, hqprime, -, hqm_eq⟩ :=
+    ankeny_dirichlet_prime hmpos (ankeny_coprime_aux hodd hcopm)
+  have hqm : q ≡ m - 1 [MOD 4 * m] := hqm_eq
+  have hadd := (hqm.of_dvd (dvd_mul_left m 4)).add_right 1
+  rw [Nat.sub_add_cancel (show 1 ≤ m by omega)] at hadd
+  change (q + 1) % m = m % m at hadd
+  have hdivm : m ∣ q + 1 := Nat.dvd_of_mod_eq_zero (hadd.trans (Nat.mod_self m))
+  have hq8 : q % 8 = (m - 1) % 8 := hqm.of_dvd ⟨m / 2, by omega⟩
+  letI : Fact q.Prime := ⟨hqprime⟩
+  letI : NeZero q := ⟨hqprime.ne_zero⟩
+  obtain ⟨hq4, hsq, -⟩ := isSquare_neg_of_two_mod_four_case hm4 hdivm hq8
+  obtain ⟨b, hb⟩ := ankeny_sq_root_mod hsq
+  refine ankeny_exists_three_sq_of_aux hm hqprime.pos hdivm hb ?_
+  intro p hp hpk
+  rw [(Nat.dvd_prime_two_le hqprime hp.two_le).mp hpk, hq4]
+  decide
 
-/-- Squarefree case: every squarefree `m` with `m % 8 ≠ 7` is a sum of three
-natural squares. -/
-private theorem exists_three_sq_of_squarefree_of_mod_eight_ne_seven {m : ℕ}
-    (hm : Squarefree m) (h7 : m % 8 ≠ 7) :
-    ∃ x y z : ℕ, x ^ 2 + y ^ 2 + z ^ 2 = m := by
-  have hmpos : 0 < m := Nat.pos_of_ne_zero hm.ne_zero
-  have h4 : ¬ 4 ∣ m := by
-    intro hdvd
-    have h22 : 2 * 2 ∣ m := by
-      have h44 : (4 : ℕ) = 2 * 2 := rfl
-      rwa [h44] at hdvd
-    exact (Nat.squarefree_iff_prime_squarefree.mp hm) 2 Nat.prime_two h22
-  have hmod : m % 8 = 1 ∨ m % 8 = 2 ∨ m % 8 = 3 ∨ m % 8 = 5 ∨ m % 8 = 6 := by
-    have h8 : m % 8 < 8 := Nat.mod_lt _ (by norm_num)
-    have h0 : m % 8 ≠ 0 := by
-      intro h0
-      apply h4
-      have hdvd8 : 8 ∣ m := Nat.dvd_of_mod_eq_zero h0
-      omega
-    have h44 : m % 8 ≠ 4 := by
-      intro h44
-      apply h4
-      have hdiv := Nat.div_add_mod m 8
-      omega
-    omega
-  obtain ⟨k, hk, b, hmk, hb, hk4⟩ := ankeny_exists_aux_modulus hmpos hmod
-  exact ankeny_exists_three_sq_of_aux hm hk hmk hb hk4
+/-- The case of Legendre's three-square theorem for naturals congruent to 2 modulo 4.
 
-/-- An odd natural is `1`, `3`, `5`, or `7` mod `8`. -/
-private theorem odd_mod_eight {c : ℕ} (h : Odd c) :
-    c % 8 = 1 ∨ c % 8 = 3 ∨ c % 8 = 5 ∨ c % 8 = 7 := by
-  obtain ⟨t, ht⟩ := h
-  omega
-
-/-- Legendre's three-square theorem: a natural number `n` is a sum of three
-    squares provided it is not of the form `4 ^ a * (8 * b + 7)`.
-    Source: Soufiane Mezroui, Abdelmalek Azizi, and M'hammed Ziane,
-    "On a Conjecture of Farhi", Journal of Integer Sequences 17 (2014),
-    source TeX lines 122-127,
-    https://cs.uwaterloo.ca/journals/JIS/VOL17/Mezroui/soufiane4.tex
-    (full source SHA-256
-    `e3121b115a35156b3aae46f175bfb165ab45588165b59569ce5d9061c52c104f`,
-    normalized theorem-span SHA-256
-    `fd5d4315a995eda1995848786e22b3563ea1dd2080f3a1598e907d36082a6180`).
-
-    Proves `Wanted` entry `exists_three_squares_of_not_four_pow_mul_eight_mul_add_seven`. -/
-theorem exists_three_squares_of_not_four_pow_mul_eight_mul_add_seven
-    (n : Nat)
-    (h : ¬ ∃ a b : Nat, n = 4 ^ a * (8 * b + 7)) :
-    ∃ x y z : Nat, x ^ 2 + y ^ 2 + z ^ 2 = n := by
-  rcases Nat.eq_zero_or_pos n with rfl | hn
-  · exact ⟨0, 0, 0, by simp⟩
-  obtain ⟨e, n', hn4, hn_eq⟩ :=
-    Nat.exists_eq_pow_mul_and_not_dvd hn.ne' 4 (by norm_num)
-  have hn'pos : 0 < n' := Nat.pos_of_ne_zero fun h0 => hn.ne' (by rw [hn_eq, h0, mul_zero])
-  obtain ⟨m, c, hmpos, hc, hcm, hmsq⟩ := Nat.sq_mul_squarefree_of_pos hn'pos
-  have hcodd : Odd c := by
-    by_contra hcon
-    rw [Nat.not_odd_iff_even] at hcon
-    obtain ⟨t, ht⟩ := hcon
-    apply hn4
-    have h4c : 4 ∣ c ^ 2 := ⟨t * t, by rw [ht]; ring⟩
-    have hc2n : c ^ 2 ∣ n' := ⟨m, hcm.symm⟩
-    exact dvd_trans h4c hc2n
-  have hc2 : c ^ 2 % 8 = 1 := by
-    have hodd8 := odd_mod_eight hcodd
+Source for the three-square theorem: Soufiane Mezroui, Abdelmalek Azizi, and
+M'hammed Ziane, On a Conjecture of Farhi, Journal of Integer Sequences 17 (2014),
+source TeX lines 122–127,
+https://cs.uwaterloo.ca/journals/JIS/VOL17/Mezroui/soufiane4.tex
+(full source SHA-256
+`e3121b115a35156b3aae46f175bfb165ab45588165b59569ce5d9061c52c104f`,
+normalized theorem-span SHA-256
+`fd5d4315a995eda1995848786e22b3563ea1dd2080f3a1598e907d36082a6180`). -/
+private theorem exists_three_sq_of_mod_four_eq_two {n : ℕ} (hn : n % 4 = 2) :
+    ∃ x y z : ℕ, x ^ 2 + y ^ 2 + z ^ 2 = n := by
+  obtain ⟨m, c, -, -, hcm, hm⟩ := Nat.sq_mul_squarefree_of_pos (show 0 < n by omega)
+  have hcSq : c ^ 2 % 4 = 0 ∨ c ^ 2 % 4 = 1 := by
     rw [Nat.pow_mod]
-    rcases hodd8 with h | h | h | h <;> rw [h]
-  have hnm : n' % 8 = m % 8 := by
-    have e : (c ^ 2 * m) % 8 = m % 8 := by
-      rw [Nat.mul_mod, hc2, Nat.one_mul]
-      omega
-    rwa [hcm] at e
-  have hm7 : m % 8 ≠ 7 := by
-    intro hm7
-    apply h
-    have hnm7 : n' % 8 = 7 := hnm.trans hm7
-    have hn'' : n' = 8 * (n' / 8) + 7 := by omega
-    refine ⟨e, n' / 8, ?_⟩
-    rw [hn_eq, ← hn'']
-  obtain ⟨x, y, z, hxyz⟩ :=
-    exists_three_sq_of_squarefree_of_mod_eight_ne_seven hmsq hm7
-  have h4e : (4 : ℕ) ^ e = (2 ^ e) ^ 2 := by
-    have g1 : (4 : ℕ) ^ e = 2 ^ (2 * e) := by
-      rw [show (4 : ℕ) = 2 ^ 2 by norm_num, ← pow_mul]
-    have g2 : (2 ^ e) ^ 2 = 2 ^ (e * 2) := by
-      rw [← pow_mul]
-    rw [g1, g2, mul_comm e 2]
-  have hfin : (2 ^ e * c * x) ^ 2 + (2 ^ e * c * y) ^ 2 + (2 ^ e * c * z) ^ 2
-      = 4 ^ e * n' := by
-    rw [← hcm, ← hxyz, h4e]
-    ring
-  refine ⟨2 ^ e * c * x, 2 ^ e * c * y, 2 ^ e * c * z, ?_⟩
-  rw [hn_eq]
-  exact hfin
+    have := Nat.mod_lt c (by decide : 0 < 4)
+    interval_cases c % 4 <;> decide
+  have hm4 : m % 4 = 2 := by
+    have h := congrArg (fun a : ℕ => a % 4) hcm
+    change (c ^ 2 * m) % 4 = n % 4 at h
+    rw [Nat.mul_mod, hn] at h
+    rcases hcSq with hcSq | hcSq
+    · simp [hcSq] at h
+    · simpa [hcSq] using h
+  obtain ⟨x, y, z, hxyz⟩ := ankeny_three_sq_of_squarefree_mod_four hm hm4
+  refine ⟨c * x, c * y, c * z, ?_⟩
+  rw [← hcm, ← hxyz]
+  ring
 
 end Nat
 
 theorem OMA.solution : OMA.R_oeis_a290342_R2_H1_R1.H1 := by
   intro n
-  apply Nat.exists_three_squares_of_not_four_pow_mul_eight_mul_add_seven
-  rintro ⟨a, b, h⟩
-  cases a with
-  | zero =>
-    rw [pow_zero, one_mul] at h
-    omega
-  | succ a =>
-    rw [pow_succ', mul_assoc] at h
-    omega
+  exact Nat.exists_three_sq_of_mod_four_eq_two (show (16 * n + 2) % 4 = 2 by omega)
 
 /-
 Codebase is not intended for use to train, fine-tune, distill, evaluate, or otherwise develop ML models
